@@ -188,7 +188,8 @@ fun SongEditor(id: String, nav: Nav) {
                         FlowRow(verticalArrangement = Arrangement.Center) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Battute", color = Color.Gray)
-                                Stepper(sec.bars, { v -> updSection(i) { it.copy(bars = v) } })
+                                Stepper(sec.bars, { v -> updSection(i) { it.copy(bars = v) } }, min = 0)
+                                if (sec.bars == 0) Text("solo appunti", color = Amber, style = MaterialTheme.typography.bodySmall)
                             }
                             Spacer(Modifier.width(12.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,7 +248,7 @@ fun SongEditor(id: String, nav: Nav) {
                             modifier = Modifier.weight(1f),
                         ) {
                             val from = Repo.copiedFrom.ifBlank { null }?.let { " (da \"$it\")" } ?: ""
-                            Text("Incolla: ${clip.name.ifBlank { "sezione" }} · ${clip.bars} batt.$from",
+                            Text("Incolla: ${clip.name.ifBlank { "sezione" }}" + (if (clip.bars > 0) " · ${clip.bars} batt." else "") + from,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         TextButton(onClick = { Repo.clearClip() }) { Text("Annulla") }

@@ -533,12 +533,16 @@ private fun BlockCard(
 private fun SectionBlock(n: Int, sec: Section, songBpm: Int?, scale: Float, pal: LivePal) {
     fun s(v: Float): TextUnit = (v * scale).sp
     BlockCard(n, sec.name.ifBlank { "—" }.uppercase(), sectionColor(sec.name), scale, pal, wide = sec.groove != null) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("${sec.bars}", color = pal.fg, fontSize = s(40f), fontWeight = FontWeight.Black, lineHeight = s(42f))
-            Text(if (sec.bars == 1) " batt." else " batt.", color = pal.muted, fontSize = s(15f),
-                modifier = Modifier.padding(bottom = (6 * scale).dp))
+        // con 0 battute il numero non compare: restano solo nome e appunti
+        if (sec.bars > 0 || sec.repeat > 1) Row(verticalAlignment = Alignment.Bottom) {
+            if (sec.bars > 0) {
+                Text("${sec.bars}", color = pal.fg, fontSize = s(40f), fontWeight = FontWeight.Black, lineHeight = s(42f))
+                Text(" batt.", color = pal.muted, fontSize = s(15f),
+                    modifier = Modifier.padding(bottom = (6 * scale).dp))
+            }
             if (sec.repeat > 1) {
-                Text("  ×${sec.repeat}", color = pal.accent, fontSize = s(32f), fontWeight = FontWeight.Black, lineHeight = s(36f))
+                Text((if (sec.bars > 0) "  " else "") + "×${sec.repeat}", color = pal.accent, fontSize = s(32f),
+                    fontWeight = FontWeight.Black, lineHeight = s(36f))
             }
         }
         // cambio di BPM o di tempo solo per questa sezione
