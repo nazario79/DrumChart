@@ -203,6 +203,9 @@ object Repo {
         )
     }
 
+    /** Gruppi per band aperti nella schermata principale (non salvati: all'apertura dell'app sono chiusi). */
+    val openGroups = androidx.compose.runtime.mutableStateListOf<String>()
+
     /** Filtro band nella schermata principale: "" = tutte, "-" = senza band, altrimenti id. */
     var bandFilter by mutableStateOf("")
         private set

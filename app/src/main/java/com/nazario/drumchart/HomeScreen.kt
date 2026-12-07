@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -179,8 +181,15 @@ fun HomeScreen(nav: Nav, tab: MutableIntState) {
                 else if (groups.all { it.second.isEmpty() }) Empty("Nessun brano in questo gruppo.")
                 LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
                     groups.forEach { (header, list) ->
-                        if (header != null) item(key = "h-$header") { GroupHeader(header, list.size) }
-                        items(list, key = { "${header ?: ""}/${it.id}" }) { s ->
+                        val gk = "s:" + (header ?: "")
+                        // gruppi chiusi all'apertura dell'app; con una ricerca in corso sono tutti aperti
+                        val open = header == null || query.isNotBlank() || gk in Repo.openGroups
+                        if (header != null) item(key = "h-$header") {
+                            GroupHeader(header, list.size, open) {
+                                if (gk in Repo.openGroups) Repo.openGroups.remove(gk) else Repo.openGroups.add(gk)
+                            }
+                        }
+                        if (open) items(list, key = { "${header ?: ""}/${it.id}" }) { s ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { nav.go(Screen.EditSong(s.id)) }
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -217,8 +226,15 @@ fun HomeScreen(nav: Nav, tab: MutableIntState) {
                 else if (groups.all { it.second.isEmpty() }) Empty("Nessuna scaletta in questo gruppo.")
                 LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
                     groups.forEach { (header, list) ->
-                        if (header != null) item(key = "h-$header") { GroupHeader(header, list.size) }
-                        items(list, key = { "${header ?: ""}/${it.id}" }) { sl ->
+                        val gk = "p:" + (header ?: "")
+                        // gruppi chiusi all'apertura dell'app; con una ricerca in corso sono tutti aperti
+                        val open = header == null || query.isNotBlank() || gk in Repo.openGroups
+                        if (header != null) item(key = "h-$header") {
+                            GroupHeader(header, list.size, open) {
+                                if (gk in Repo.openGroups) Repo.openGroups.remove(gk) else Repo.openGroups.add(gk)
+                            }
+                        }
+                        if (open) items(list, key = { "${header ?: ""}/${it.id}" }) { sl ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { nav.go(Screen.EditSet(sl.id)) }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -281,12 +297,20 @@ private fun Empty(text: String) {
 }
 
 @Composable
-private fun GroupHeader(name: String, count: Int) {
+private fun GroupHeader(name: String, count: Int, open: Boolean, onToggle: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Color(0xFF1E1E1E)).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable { onToggle() }.background(Color(0xFF1E1E1E))
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(name.uppercase(), color = Amber, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Icon(
+            if (open) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,
+            if (open) "Chiudi" else "Apri", tint = Amber,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(name.uppercase(), color = Amber, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium)
         Text("$count", color = Color.Gray)
     }
+    HorizontalDivider()
 }
