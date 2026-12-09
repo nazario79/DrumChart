@@ -25,6 +25,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -236,20 +239,40 @@ fun HomeScreen(nav: Nav, tab: MutableIntState) {
                         }
                         if (open) items(list, key = { "${header ?: ""}/${it.id}" }) { sl ->
                             Row(
-                                Modifier.fillMaxWidth().clickable { nav.go(Screen.EditSet(sl.id)) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                // nome e subito dopo "Modifica"
                                 Column(Modifier.weight(1f)) {
-                                    Text(sl.name.ifBlank { "(senza nome)" }, style = MaterialTheme.typography.titleMedium)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            sl.name.ifBlank { "(senza nome)" }, style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        OutlinedButton(
+                                            onClick = { nav.go(Screen.EditSet(sl.id)) },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                            modifier = Modifier.height(32.dp),
+                                        ) { Text("Modifica") }
+                                    }
                                     val medleys = medleyChains(sl.items).size
                                     Text(
                                         "${sl.items.size} brani" + if (medleys > 0) " · $medleys medley" else "",
                                         color = Color.Gray, style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
-                                IconButton(onClick = { nav.go(Screen.Live(sl.id, null)) }, enabled = sl.items.isNotEmpty()) {
-                                    Icon(Icons.Default.PlayArrow, "Live", tint = if (sl.items.isNotEmpty()) Amber else Color.DarkGray)
+                                Spacer(Modifier.width(12.dp))
+                                // LIVE grande a destra
+                                Button(
+                                    onClick = { nav.go(Screen.Live(sl.id, null)) },
+                                    enabled = sl.items.isNotEmpty(),
+                                    contentPadding = PaddingValues(horizontal = 24.dp),
+                                    modifier = Modifier.height(52.dp),
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("LIVE", fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
                                 }
                             }
                             HorizontalDivider()
