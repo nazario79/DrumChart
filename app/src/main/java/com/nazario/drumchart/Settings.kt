@@ -89,6 +89,10 @@ data class AppSettings(
     val titleColor: Long = 0xFF40C4FF,
     val titleBanner: Boolean = false,
     val blinkFast: Boolean = false,
+    /** Lampeggio automatico del titolo a ogni cambio brano in live. */
+    val autoBlink: Boolean = true,
+    /** Durata del lampeggio automatico in secondi (0 = finché non cambi brano). */
+    val autoBlinkSecs: Int = 4,
 ) {
     val titleColorC: Color get() = Color(titleColor.toInt())
 
@@ -99,6 +103,7 @@ data class AppSettings(
         .put("keysBlink", JSONArray(keysBlink.toList()))
         .put("swipe", swipe).put("edgeTap", edgeTap).put("twoFingerBlink", twoFingerBlink)
         .put("titleColor", titleColor).put("titleBanner", titleBanner).put("blinkFast", blinkFast)
+        .put("autoBlink", autoBlink).put("autoBlinkSecs", autoBlinkSecs)
 }
 
 private fun JSONObject.intSet(k: String, def: Set<Int>): Set<Int> {
@@ -119,6 +124,8 @@ fun settingsFromJson(o: JSONObject): AppSettings {
         titleColor = o.optLong("titleColor", d.titleColor),
         titleBanner = o.optBoolean("titleBanner", d.titleBanner),
         blinkFast = o.optBoolean("blinkFast", d.blinkFast),
+        autoBlink = o.optBoolean("autoBlink", d.autoBlink),
+        autoBlinkSecs = o.optInt("autoBlinkSecs", d.autoBlinkSecs),
     )
 }
 
@@ -280,6 +287,16 @@ fun SettingsScreen(nav: Nav) {
                         label = { Text("Testo colorato") })
                     FilterChip(selected = st.titleBanner, onClick = { Repo.updateSettings { it.copy(titleBanner = true) } },
                         label = { Text("Fascia colorata") })
+                }
+                SwitchRow("Lampeggia a ogni cambio brano", st.autoBlink) { v -> Repo.updateSettings { it.copy(autoBlink = v) } }
+                if (st.autoBlink) {
+                    Text("Durata del lampeggio automatico", color = Color.Gray)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(2 to "2 s", 4 to "4 s", 6 to "6 s", 0 to "Fino al brano dopo").forEach { (v, l) ->
+                            FilterChip(selected = st.autoBlinkSecs == v,
+                                onClick = { Repo.updateSettings { it.copy(autoBlinkSecs = v) } }, label = { Text(l) })
+                        }
+                    }
                 }
                 Text("Velocità del lampeggio", color = Color.Gray, modifier = Modifier.padding(top = 8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -194,7 +194,17 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
     }
     // cambiando brano il lampeggio si spegne
     val curItem = listStates.getOrNull(pager.currentPage)?.firstVisibleItemIndex ?: 0
-    LaunchedEffect(pager.currentPage, curItem) { blinkOn = false }
+    // a ogni cambio brano: lampeggio automatico (se attivo nelle Impostazioni), altrimenti spento
+    LaunchedEffect(pager.currentPage, curItem) {
+        val cfg = Repo.settings
+        if (cfg.autoBlink) {
+            blinkOn = true
+            if (cfg.autoBlinkSecs > 0) {
+                delay(cfg.autoBlinkSecs * 1000L)
+                blinkOn = false
+            }
+        } else blinkOn = false
+    }
 
     /** Avanti/indietro: dentro un medley scorre al brano successivo, poi passa alla pagina dopo. */
     fun step(delta: Int) {
