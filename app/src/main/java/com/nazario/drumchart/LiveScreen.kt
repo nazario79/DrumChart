@@ -69,6 +69,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 
 private data class LiveEntry(
     val song: Song,
@@ -176,6 +180,8 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
 
     val pages = remember(entries) { buildPages(entries) }
     val listStates = remember(pages) { pages.map { LazyListState() } }
+    // brano corrente dentro ogni medley (indice esplicito, non dedotto dallo scorrimento)
+    val medleyPos = remember(pages) { mutableStateListOf<Int>().apply { repeat(pages.size) { add(0) } } }
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     var jump by remember { mutableStateOf(false) }
@@ -193,7 +199,7 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
         blinkPhase = false
     }
     // cambiando brano il lampeggio si spegne
-    val curItem = listStates.getOrNull(pager.currentPage)?.firstVisibleItemIndex ?: 0
+    val curItem = medleyPos.getOrNull(pager.currentPage) ?: 0
     // a ogni cambio brano: lampeggio automatico (se attivo nelle Impostazioni), altrimenti spento
     LaunchedEffect(pager.currentPage, curItem) {
         val cfg = Repo.settings
@@ -208,22 +214,27 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
 
     /** Avanti/indietro: dentro un medley scorre al brano successivo, poi passa alla pagina dopo. */
     fun step(delta: Int) {
-        val p = pager.currentPage
+        // targetPage: se il cambio pagina è ancora in corso si ragiona già sulla pagina di arrivo
+        val p = pager.targetPage
         val page = pages.getOrNull(p) ?: return
         if (page is LPage.Medley) {
-            val target = listStates[p].firstVisibleItemIndex + delta
+            val target = medleyPos[p] + delta
             if (target in page.items.indices) {
+                medleyPos[p] = target
                 scope.launch { listStates[p].animateScrollToItem(target) }
                 return
             }
         }
         val np = (p + delta).coerceIn(0, pages.lastIndex)
         if (np == p) return
-        scope.launch {
-            val nextPage = pages[np]
-            if (nextPage is LPage.Medley) listStates[np].scrollToItem(if (delta > 0) 0 else nextPage.items.lastIndex)
-            pager.animateScrollToPage(np)
+        val nextPage = pages[np]
+        if (nextPage is LPage.Medley) {
+            val k = if (delta > 0) 0 else nextPage.items.lastIndex
+            medleyPos[np] = k
+            // non sospende: funziona anche se la pagina del medley non è ancora stata disegnata
+            listStates[np].requestScrollToItem(k)
         }
+        scope.launch { pager.animateScrollToPage(np) }
     }
 
     // Pedale Bluetooth / tastiera (tasti configurabili nelle Impostazioni)
@@ -279,7 +290,10 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), userScrollEnabled = st.swipe) { p ->
             when (val page = pages[p]) {
                 is LPage.Single -> SinglePage(page.e, page.index, total, setlist?.name, scale, pal, inv && p == pager.currentPage)
-                is LPage.Medley -> MedleyPage(page, listStates[p], total, setlist?.name, scale, pal, inv && p == pager.currentPage)
+                is LPage.Medley -> MedleyPage(
+                    page, listStates[p], medleyPos[p], { medleyPos[p] = it },
+                    total, setlist?.name, scale, pal, inv && p == pager.currentPage,
+                )
             }
         }
         // Comandi piccoli in alto a destra
@@ -304,8 +318,7 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
         val curPage = pages[pager.currentPage]
         val curEntry = when (curPage) {
             is LPage.Single -> curPage.index
-            is LPage.Medley -> curPage.first + listStates[pager.currentPage].firstVisibleItemIndex
-                .coerceIn(0, curPage.items.lastIndex)
+            is LPage.Medley -> curPage.first + medleyPos[pager.currentPage].coerceIn(0, curPage.items.lastIndex)
         }
         AlertDialog(
             onDismissRequest = { jump = false },
@@ -335,7 +348,10 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
                                     }.coerceAtLeast(0)
                                     scope.launch {
                                         val pg = pages[pIdx]
-                                        if (pg is LPage.Medley) listStates[pIdx].scrollToItem(i - pg.first)
+                                        if (pg is LPage.Medley) {
+                                            medleyPos[pIdx] = i - pg.first
+                                            listStates[pIdx].requestScrollToItem(i - pg.first)
+                                        }
                                         pager.scrollToPage(pIdx)
                                     }
                                 }
@@ -367,10 +383,24 @@ private fun SinglePage(e: LiveEntry, index: Int, total: Int, setName: String?, s
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MedleyPage(page: LPage.Medley, ls: LazyListState, total: Int, setName: String?, scale: Float, pal: LivePal, inv: Boolean) {
+private fun MedleyPage(
+    page: LPage.Medley, ls: LazyListState, pos: Int, setPos: (Int) -> Unit,
+    total: Int, setName: String?, scale: Float, pal: LivePal, inv: Boolean,
+) {
     fun s(v: Float): TextUnit = (v * scale).sp
     val scope = rememberCoroutineScope()
-    val cur by remember(ls) { derivedStateOf { ls.firstVisibleItemIndex.coerceIn(0, page.items.lastIndex) } }
+    val cur = pos.coerceIn(0, page.items.lastIndex)
+    // se scorri il medley col dito, il brano corrente diventa quello arrivato in cima
+    val dragged by ls.interactionSource.collectIsDraggedAsState()
+    var touched by remember { mutableStateOf(false) }
+    LaunchedEffect(dragged) {
+        if (dragged) touched = true
+        else if (touched) {
+            snapshotFlow { ls.isScrollInProgress }.first { !it }
+            touched = false
+            setPos(ls.firstVisibleItemIndex.coerceIn(0, page.items.lastIndex))
+        }
+    }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
         val from = page.first + 1
@@ -398,7 +428,7 @@ private fun MedleyPage(page: LPage.Medley, ls: LazyListState, total: Int, setNam
                     fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier
                         .background(if (isCur) Amber else pal.chip, RoundedCornerShape(4.dp))
-                        .clickable { scope.launch { ls.animateScrollToItem(k) } }
+                        .clickable { setPos(k); scope.launch { ls.animateScrollToItem(k) } }
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
                 if (k < page.items.lastIndex) Text("›", color = pal.muted, fontSize = s(16f))
@@ -425,7 +455,7 @@ private fun MedleyPage(page: LPage.Medley, ls: LazyListState, total: Int, setNam
                 }
             }
             // spazio finale: anche l'ultimo brano può arrivare in cima allo schermo
-            item { Spacer(Modifier.fillParentMaxHeight(0.7f)) }
+            item { Spacer(Modifier.fillParentMaxHeight(1f)) }
         }
     }
 }
