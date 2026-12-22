@@ -86,6 +86,8 @@ data class AppSettings(
     val swipe: Boolean = true,
     val edgeTap: Boolean = false,
     val twoFingerBlink: Boolean = true,
+    /** Doppio tocco con due dita = brano successivo. */
+    val twoFingerDoubleNext: Boolean = true,
     val titleColor: Long = 0xFF40C4FF,
     val titleBanner: Boolean = false,
     val blinkFast: Boolean = false,
@@ -102,6 +104,7 @@ data class AppSettings(
         .put("keysPrev", JSONArray(keysPrev.toList()))
         .put("keysBlink", JSONArray(keysBlink.toList()))
         .put("swipe", swipe).put("edgeTap", edgeTap).put("twoFingerBlink", twoFingerBlink)
+        .put("twoFingerDoubleNext", twoFingerDoubleNext)
         .put("titleColor", titleColor).put("titleBanner", titleBanner).put("blinkFast", blinkFast)
         .put("autoBlink", autoBlink).put("autoBlinkSecs", autoBlinkSecs)
 }
@@ -121,6 +124,7 @@ fun settingsFromJson(o: JSONObject): AppSettings {
         swipe = o.optBoolean("swipe", d.swipe),
         edgeTap = o.optBoolean("edgeTap", d.edgeTap),
         twoFingerBlink = o.optBoolean("twoFingerBlink", d.twoFingerBlink),
+        twoFingerDoubleNext = o.optBoolean("twoFingerDoubleNext", d.twoFingerDoubleNext),
         titleColor = o.optLong("titleColor", d.titleColor),
         titleBanner = o.optBoolean("titleBanner", d.titleBanner),
         blinkFast = o.optBoolean("blinkFast", d.blinkFast),
@@ -262,6 +266,7 @@ fun SettingsScreen(nav: Nav) {
                 SwitchRow("Scorri con il dito per cambiare brano", st.swipe) { v -> Repo.updateSettings { it.copy(swipe = v) } }
                 SwitchRow("Tocco sui bordi: sinistra indietro, destra avanti", st.edgeTap) { v -> Repo.updateSettings { it.copy(edgeTap = v) } }
                 SwitchRow("Tocco con due dita: lampeggio del titolo", st.twoFingerBlink) { v -> Repo.updateSettings { it.copy(twoFingerBlink = v) } }
+                SwitchRow("Doppio tocco con due dita: brano successivo", st.twoFingerDoubleNext) { v -> Repo.updateSettings { it.copy(twoFingerDoubleNext = v) } }
             }
 
             // ---------- Titolo ----------
