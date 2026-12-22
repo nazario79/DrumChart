@@ -21,12 +21,9 @@ val QUICK_ATTACCHI = listOf("Conta 4", "Conta 2", "Parte la base", "Parte la chi
 val QUICK_METERS = listOf("2/4", "3/4", "5/4", "6/8", "7/8", "12/8", "Half-time", "Double-time")
 val QUICK_COUNTS = listOf("4 click → strofa", "8 click → strofa", "4 click → entra batteria", "8 click → entra batteria", "Attacco diretto")
 
-fun defaultBars(name: String): Int = when (name.lowercase()) {
-    "pre" -> 4
-    "stop" -> 1
-    "finale" -> 4
-    else -> 8
-}
+/** Battute di una sezione nuova: sempre 0, le decide l'utente. */
+@Suppress("UNUSED_PARAMETER")
+fun defaultBars(name: String): Int = 0
 
 /** Colore del blocco in base al nome della sezione. */
 fun sectionColor(name: String): Color {
