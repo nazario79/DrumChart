@@ -69,7 +69,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshotFlow
@@ -262,10 +261,9 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
     Box(
         Modifier.fillMaxSize().background(pal.bg)
             // gesti: tocco a due dita = lampeggio, tocco sui bordi = avanti/indietro (osservati senza bloccare lo scorrimento)
-            .pointerInput(st.edgeTap, st.twoFingerBlink, st.twoFingerDoubleNext) {
+            .pointerInput(st.edgeTap, st.twoFingerDoubleNext) {
                 // ultimo tocco a due dita: serve a riconoscere il doppio tocco
                 var lastTwoTap = 0L
-                var pendingBlink: Job? = null
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val start = down.position
@@ -283,22 +281,13 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
                         if (pressed == 0) break
                     }
                     if (maxPointers >= 2) {
+                        // doppio tocco con due dita = brano successivo (il titolo lampeggia col lampeggio automatico)
                         val isTap = !moved && endTime - down.uptimeMillis < 500
-                        if (isTap && st.twoFingerDoubleNext && down.uptimeMillis - lastTwoTap < 450) {
-                            // secondo tocco a due dita: brano successivo (annulla il lampeggio del primo tocco)
-                            pendingBlink?.cancel()
-                            lastTwoTap = 0L
-                            onStep(1)
-                        } else if (isTap) {
-                            lastTwoTap = endTime
-                            if (st.twoFingerBlink) {
-                                pendingBlink?.cancel()
-                                // se è attivo il doppio tocco, il lampeggio aspetta un attimo un eventuale secondo tocco
-                                pendingBlink = scope.launch {
-                                    if (st.twoFingerDoubleNext) delay(450)
-                                    blinkOn = !blinkOn
-                                }
-                            }
+                        if (isTap && st.twoFingerDoubleNext) {
+                            if (down.uptimeMillis - lastTwoTap < 450) {
+                                lastTwoTap = 0L
+                                onStep(1)
+                            } else lastTwoTap = endTime
                         }
                     } else if (st.edgeTap && !moved && endTime - down.uptimeMillis < 450 && start.y > topZone) {
                         val w = size.width

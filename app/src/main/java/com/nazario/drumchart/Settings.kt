@@ -265,7 +265,6 @@ fun SettingsScreen(nav: Nav) {
             item {
                 SwitchRow("Scorri con il dito per cambiare brano", st.swipe) { v -> Repo.updateSettings { it.copy(swipe = v) } }
                 SwitchRow("Tocco sui bordi: sinistra indietro, destra avanti", st.edgeTap) { v -> Repo.updateSettings { it.copy(edgeTap = v) } }
-                SwitchRow("Tocco con due dita: lampeggio del titolo", st.twoFingerBlink) { v -> Repo.updateSettings { it.copy(twoFingerBlink = v) } }
                 SwitchRow("Doppio tocco con due dita: brano successivo", st.twoFingerDoubleNext) { v -> Repo.updateSettings { it.copy(twoFingerDoubleNext = v) } }
             }
 
