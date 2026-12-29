@@ -107,7 +107,8 @@ private val LightPal = LivePal(
 /** Una pagina della modalità live: un brano singolo oppure un medley intero. */
 private sealed interface LPage {
     data class Single(val index: Int, val e: LiveEntry) : LPage
-    data class Medley(val title: String, val first: Int, val items: List<LiveEntry>) : LPage
+    /** Pagina con più brani uno sotto l'altro: un medley, oppure (isMedley = false) brani singoli consecutivi. */
+    data class Medley(val title: String, val first: Int, val items: List<LiveEntry>, val isMedley: Boolean = true) : LPage
 }
 
 private fun buildPages(entries: List<LiveEntry>): List<LPage> {
@@ -120,8 +121,10 @@ private fun buildPages(entries: List<LiveEntry>): List<LPage> {
             out += LPage.Medley(e.medleyTitle, i, entries.subList(i, (i + n).coerceAtMost(entries.size)).toList())
             i += n
         } else {
-            out += LPage.Single(i, e)
-            i++
+            // brani singoli consecutivi: tutti nella stessa pagina, fino al prossimo medley
+            val start = i
+            while (i < entries.size && !(entries[i].inMedley && entries[i].medleyPos == 0)) i++
+            out += LPage.Medley("", start, entries.subList(start, i).toList(), isMedley = false)
         }
     }
     return out
@@ -221,7 +224,12 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
             val target = medleyPos[p] + delta
             if (target in page.items.indices) {
                 medleyPos[p] = target
-                scope.launch { listStates[p].animateScrollToItem(target) }
+                val ls = listStates[p]
+                // medley: il brano sale in cima; singoli: si scorre solo se il brano non è già tutto visibile
+                val info = ls.layoutInfo.visibleItemsInfo.find { it.index == target }
+                val fullyVisible = info != null && info.offset >= 0 &&
+                    info.offset + info.size <= ls.layoutInfo.viewportEndOffset
+                if (page.isMedley || !fullyVisible) scope.launch { ls.animateScrollToItem(target) }
                 return
             }
         }
@@ -415,56 +423,83 @@ private fun MedleyPage(
         val from = page.first + 1
         val to = page.first + page.items.size
         Text(
-            listOfNotNull("Brani $from–$to di $total", setName?.ifBlank { null }).joinToString("  ·  "),
+            listOfNotNull(if (from == to) "$from/$total" else "Brani $from–$to di $total", setName?.ifBlank { null })
+                .joinToString("  ·  "),
             color = pal.muted, fontSize = 15.sp,
         )
-        Text(
-            page.title.uppercase(), color = pal.accent, fontSize = s(30f), fontWeight = FontWeight.Black,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 260.dp),
-        )
-        // elenco dei brani del medley: tocca per andare al brano
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
-        ) {
-            page.items.forEachIndexed { k, e ->
-                val isCur = k == cur
-                Text(
-                    "${k + 1}. ${e.song.title}",
-                    color = if (isCur) Color.Black else if (k < cur) pal.faint else pal.fg,
-                    fontSize = s(16f),
-                    fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier
-                        .background(if (isCur) Amber else pal.chip, RoundedCornerShape(4.dp))
-                        .clickable { setPos(k); scope.launch { ls.animateScrollToItem(k) } }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-                if (k < page.items.lastIndex) Text("›", color = pal.muted, fontSize = s(16f))
+        if (page.isMedley) {
+            Text(
+                page.title.uppercase(), color = pal.accent, fontSize = s(30f), fontWeight = FontWeight.Black,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 260.dp),
+            )
+            // elenco dei brani del medley: tocca per andare al brano
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+            ) {
+                page.items.forEachIndexed { k, e ->
+                    val isCur = k == cur
+                    Text(
+                        "${k + 1}. ${e.song.title}",
+                        color = if (isCur) Color.Black else if (k < cur) pal.faint else pal.fg,
+                        fontSize = s(16f),
+                        fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier
+                            .background(if (isCur) Amber else pal.chip, RoundedCornerShape(4.dp))
+                            .clickable { setPos(k); scope.launch { ls.animateScrollToItem(k) } }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                    if (k < page.items.lastIndex) Text("›", color = pal.muted, fontSize = s(16f))
+                }
             }
+            HorizontalDivider(color = pal.faint.copy(alpha = 0.5f))
         }
-        HorizontalDivider(color = pal.faint.copy(alpha = 0.5f))
 
         // brani uno sotto l'altro, scorrimento verticale
         LazyColumn(state = ls, modifier = Modifier.weight(1f).fillMaxWidth()) {
             itemsIndexed(page.items) { k, e ->
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
+                val isCur = k == cur
+                val bare = e.song.sections.isEmpty() && e.song.note.isBlank() && e.song.attacco.isBlank()
+                Row(
+                    Modifier.fillMaxWidth().padding(top = if (bare) 6.dp else 12.dp, bottom = if (bare) 6.dp else 8.dp)
+                        .then(if (!page.isMedley) Modifier.clickable { setPos(k) } else Modifier),
+                    verticalAlignment = if (bare) Alignment.CenterVertically else Alignment.Top,
+                ) {
                     Box(
-                        Modifier.width(5.dp).heightIn(min = 60.dp)
-                            .background(if (k == cur) Amber else pal.faint.copy(alpha = 0.4f), RoundedCornerShape(3.dp))
+                        Modifier.width(5.dp).heightIn(min = if (bare) 48.dp else 60.dp)
+                            .background(if (isCur) Amber else pal.faint.copy(alpha = 0.4f), RoundedCornerShape(3.dp))
                     )
                     Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("${page.first + k + 1}/$total", color = pal.muted, fontSize = 14.sp)
-                        SongHeader(e.song, scale, pal, big = false, endPad = 0.dp, inverted = inv && k == cur)
-                        Spacer(Modifier.height(8.dp))
-                        SongStructure(e.song, scale, pal)
-                        NextInfo(e, total, scale, pal)
+                    if (bare && !page.isMedley) {
+                        // solo titolo: numero di posizione e titolo bello grande
+                        Text(
+                            "${page.first + k + 1}", color = if (isCur) Amber else pal.muted,
+                            fontSize = s(40f), fontWeight = FontWeight.Black,
+                            modifier = Modifier.widthIn(min = (64 * scale).dp),
+                        )
+                        LiveTitle(e.song.title, Repo.settings, big = true, scale = scale, inverted = inv && isCur,
+                            modifier = Modifier.weight(1f))
+                        e.song.bpm?.let {
+                            Text("♩ $it", color = pal.accent, fontSize = s(26f), fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 8.dp))
+                        }
+                    } else {
+                        Column(Modifier.weight(1f)) {
+                            Text("${page.first + k + 1}/$total", color = pal.muted, fontSize = 14.sp)
+                            SongHeader(e.song, scale, pal, big = false, endPad = 0.dp, inverted = inv && isCur)
+                            if (!bare) {
+                                Spacer(Modifier.height(8.dp))
+                                SongStructure(e.song, scale, pal)
+                            }
+                            // tra singoli il prossimo è già visibile: lo indico solo sull'ultimo della pagina
+                            if (page.isMedley || k == page.items.lastIndex) NextInfo(e, total, scale, pal)
+                        }
                     }
                 }
             }
-            // spazio finale: anche l'ultimo brano può arrivare in cima allo schermo
-            item { Spacer(Modifier.fillParentMaxHeight(1f)) }
+            // medley: spazio finale perché anche l'ultimo brano possa arrivare in cima; singoli: niente scorrimento inutile
+            item { if (page.isMedley) Spacer(Modifier.fillParentMaxHeight(1f)) else Spacer(Modifier.height(40.dp)) }
         }
     }
 }
