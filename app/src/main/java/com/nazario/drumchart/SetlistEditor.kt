@@ -38,6 +38,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.Surface
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -79,6 +83,7 @@ fun SetlistEditor(id: String, nav: Nav) {
     var menu by remember { mutableStateOf(false) }
     var createMedley by remember { mutableStateOf(false) }
     var reorder by remember { mutableStateOf(false) }
+    var editMedley by remember { mutableStateOf<List<Int>?>(null) } // indici dei brani del medley da modificare
     var addToMedley by remember { mutableStateOf<Int?>(null) }
     val expanded = remember(id) { mutableStateListOf<String>() } // medley aperti (id del primo brano)
     val ctx = LocalContext.current
@@ -232,6 +237,7 @@ fun SetlistEditor(id: String, nav: Nav) {
                             onTitle = { t -> updItem(c.first()) { it.copy(medleyTitle = t) } },
                             onMove = { d -> setItems(moveBlock(sl.items, chains, c.first(), c.last(), d)) },
                             onAdd = { addToMedley = c.last() },
+                            onEdit = { editMedley = c },
                             onDissolve = {
                                 setItems(sl.items.mapIndexed { j, it -> if (j in c) it.copy(role = ROLE_SINGLE, medleyTitle = "") else it })
                             },
@@ -302,6 +308,29 @@ fun SetlistEditor(id: String, nav: Nav) {
                 setItems(before + added + sl.items.drop(lastIdx + 1))
             },
         )
+    }
+
+    editMedley?.let { c ->
+        val chainItems = c.mapNotNull { sl.items.getOrNull(it) }
+        if (chainItems.size == c.size) {
+            EditMedleyDialog(
+                initialTitle = chainItems.first().medleyTitle,
+                initialItems = chainItems,
+                bandId = sl.bandId,
+                onDismiss = { editMedley = null },
+                onSave = { title, newItems ->
+                    editMedley = null
+                    val fixed = newItems.mapIndexed { k, it ->
+                        it.copy(
+                            role = if (k == newItems.lastIndex) ROLE_END else ROLE_IN,
+                            medleyTitle = if (k == 0) title.trim() else "",
+                        )
+                    }
+                    if (fixed.isNotEmpty()) expanded.add(fixed.first().id)
+                    setItems(sl.items.take(c.first()) + fixed + sl.items.drop(c.last() + 1))
+                },
+            )
+        } else editMedley = null
     }
 
     if (reorder) {
@@ -475,6 +504,7 @@ private fun MedleyHeader(
     onMove: (Int) -> Unit,
     onAdd: () -> Unit,
     onDissolve: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     var t by remember(first.id) { mutableStateOf(first.medleyTitle) }
     var askDissolve by remember { mutableStateOf(false) }
@@ -496,6 +526,11 @@ private fun MedleyHeader(
                     )
                     Text("${titles.size} brani", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                 }
+                OutlinedButton(
+                    onClick = onEdit,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                    modifier = Modifier.height(34.dp),
+                ) { Text("Modifica") }
                 IconButton(onClick = { onMove(-1) }, enabled = canUp) { Icon(Icons.Default.KeyboardArrowUp, "Sposta su") }
                 IconButton(onClick = { onMove(1) }, enabled = canDown) { Icon(Icons.Default.KeyboardArrowDown, "Sposta giù") }
             }
@@ -525,6 +560,86 @@ private fun MedleyHeader(
             text = { Text("I brani restano in scaletta come singoli, nello stesso ordine.") },
             confirmButton = { TextButton(onClick = { askDissolve = false; onDissolve() }) { Text("Sciogli") } },
             dismissButton = { TextButton(onClick = { askDissolve = false }) { Text("Annulla") } },
+        )
+    }
+}
+
+/** Modifica di un medley già creato: titolo, brani (aggiungi, togli, ordina). Raccordi e conteggi restano. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditMedleyDialog(
+    initialTitle: String,
+    initialItems: List<SetItem>,
+    bandId: String?,
+    onDismiss: () -> Unit,
+    onSave: (String, List<SetItem>) -> Unit,
+) {
+    var title by remember { mutableStateOf(initialTitle) }
+    var list by remember { mutableStateOf(initialItems) }
+    var picker by remember { mutableStateOf(false) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.safeDrawingPadding().padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Modifica medley", style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Annulla") }
+                    Button(onClick = { onSave(title, list) }, enabled = list.size >= 2) { Text("Salva") }
+                }
+                OutlinedTextField(
+                    value = title, onValueChange = { title = it }, singleLine = true,
+                    label = { Text("Titolo del medley") }, placeholder = { Text("es. Medley Anni 80") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (list.size < 2) {
+                    Text("Un medley deve avere almeno 2 brani.", color = Color(0xFFFFB74D),
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                }
+                LazyColumn(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(list, key = { _, it -> it.id }) { k, it ->
+                        val song = Repo.song(it.songId)
+                        Card {
+                            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${k + 1}", color = Amber, fontWeight = FontWeight.Black,
+                                    style = MaterialTheme.typography.titleLarge, modifier = Modifier.width(40.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(song?.title ?: "(brano eliminato)", style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    song?.bpm?.let { b -> Text("$b BPM", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
+                                }
+                                IconButton(onClick = { list = list.moved(k, k - 1) }, enabled = k > 0) {
+                                    Icon(Icons.Default.KeyboardArrowUp, "Su")
+                                }
+                                IconButton(onClick = { list = list.moved(k, k + 1) }, enabled = k < list.lastIndex) {
+                                    Icon(Icons.Default.KeyboardArrowDown, "Giù")
+                                }
+                                IconButton(onClick = { list = list.filterIndexed { j, _ -> j != k } }) {
+                                    Icon(Icons.Default.Delete, "Togli dal medley", tint = Color(0xFFE57373))
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        OutlinedButton(onClick = { picker = true }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Aggiungi brani al medley")
+                        }
+                        Text(
+                            "I brani tolti escono dalla scaletta. Raccordi, conteggi e note dei brani che restano non cambiano.",
+                            color = Color.Gray, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (picker) {
+        SongPicker(
+            bandId = bandId,
+            onDismiss = { picker = false },
+            onPick = { ids, _ ->
+                picker = false
+                list = list + ids.map { SetItem(songId = it, role = ROLE_IN) }
+            },
         )
     }
 }
