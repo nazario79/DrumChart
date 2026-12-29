@@ -78,6 +78,7 @@ fun SetlistEditor(id: String, nav: Nav) {
     var askDelete by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var createMedley by remember { mutableStateOf(false) }
+    var reorder by remember { mutableStateOf(false) }
     var addToMedley by remember { mutableStateOf<Int?>(null) }
     val expanded = remember(id) { mutableStateListOf<String>() } // medley aperti (id del primo brano)
     val ctx = LocalContext.current
@@ -164,6 +165,7 @@ fun SetlistEditor(id: String, nav: Nav) {
                 title = { Text("Scaletta") },
                 navigationIcon = { IconButton(onClick = { close() }) { Icon(Icons.Default.ArrowBack, "Indietro") } },
                 actions = {
+                    TextButton(onClick = { reorder = true }, enabled = sl.items.size > 1) { Text("Riordina") }
                     IconButton(onClick = { nav.go(Screen.Live(id, null)) }, enabled = sl.items.isNotEmpty()) {
                         Icon(Icons.Default.PlayArrow, "Live", tint = if (sl.items.isNotEmpty()) Amber else Color.DarkGray)
                     }
@@ -299,6 +301,14 @@ fun SetlistEditor(id: String, nav: Nav) {
                 val added = ids.mapIndexed { k, sid -> SetItem(songId = sid, role = if (k == ids.lastIndex) ROLE_END else ROLE_IN) }
                 setItems(before + added + sl.items.drop(lastIdx + 1))
             },
+        )
+    }
+
+    if (reorder) {
+        ReorderDialog(
+            items = sl.items,
+            onDismiss = { reorder = false },
+            onApply = { newItems -> reorder = false; setItems(newItems) },
         )
     }
 
