@@ -86,7 +86,7 @@ data class AppSettings(
     val swipe: Boolean = true,
     val edgeTap: Boolean = false,
     val twoFingerBlink: Boolean = true,
-    /** Doppio tocco con due dita = brano successivo. */
+    /** Tocco con due dita = brano successivo. */
     val twoFingerDoubleNext: Boolean = true,
     val titleColor: Long = 0xFF40C4FF,
     val titleBanner: Boolean = false,
@@ -265,7 +265,7 @@ fun SettingsScreen(nav: Nav) {
             item {
                 SwitchRow("Scorri con il dito per cambiare brano", st.swipe) { v -> Repo.updateSettings { it.copy(swipe = v) } }
                 SwitchRow("Tocco sui bordi: sinistra indietro, destra avanti", st.edgeTap) { v -> Repo.updateSettings { it.copy(edgeTap = v) } }
-                SwitchRow("Doppio tocco con due dita: brano successivo", st.twoFingerDoubleNext) { v -> Repo.updateSettings { it.copy(twoFingerDoubleNext = v) } }
+                SwitchRow("Tocco con due dita: brano successivo", st.twoFingerDoubleNext) { v -> Repo.updateSettings { it.copy(twoFingerDoubleNext = v) } }
             }
 
             // ---------- Titolo ----------

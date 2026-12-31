@@ -270,8 +270,6 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
         Modifier.fillMaxSize().background(pal.bg)
             // gesti: tocco a due dita = lampeggio, tocco sui bordi = avanti/indietro (osservati senza bloccare lo scorrimento)
             .pointerInput(st.edgeTap, st.twoFingerDoubleNext) {
-                // ultimo tocco a due dita: serve a riconoscere il doppio tocco
-                var lastTwoTap = 0L
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val start = down.position
@@ -289,14 +287,10 @@ fun LiveScreen(setlistId: String?, songId: String?, nav: Nav) {
                         if (pressed == 0) break
                     }
                     if (maxPointers >= 2) {
-                        // doppio tocco con due dita = brano successivo (il titolo lampeggia col lampeggio automatico)
+                        // tocco con due dita = brano successivo (il titolo lampeggia col lampeggio automatico)
                         val isTap = !moved && endTime - down.uptimeMillis < 500
-                        if (isTap && st.twoFingerDoubleNext) {
-                            if (down.uptimeMillis - lastTwoTap < 450) {
-                                lastTwoTap = 0L
-                                onStep(1)
-                            } else lastTwoTap = endTime
-                        }
+                        // un solo tocco con due dita = brano successivo, come il pedale
+                        if (isTap && st.twoFingerDoubleNext) onStep(1)
                     } else if (st.edgeTap && !moved && endTime - down.uptimeMillis < 450 && start.y > topZone) {
                         val w = size.width
                         if (start.x < w * 0.18f) onStep(-1) else if (start.x > w * 0.82f) onStep(1)
